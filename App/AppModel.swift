@@ -1,5 +1,5 @@
 import AppKit
-import MacDiskCore
+import DiskwiseCore
 import Observation
 import SwiftUI
 
@@ -48,17 +48,21 @@ final class AppModel {
 
     private var nodesByID: [Int: FileNode] = [:]
     private var scanTask: Task<Void, Never>?
-    private let classifier = Classifier()
+    /// When the shown scan was loaded from the saved index instead of scanned this session.
+    var loadedFromIndex: Date?
+    private let index = try? ScanIndex()
 
     var root: FileNode? { result?.root }
 
     init() {
-        // `open MacDisk.app --args -scanPath ~/code -viewMode Largest` scans on launch.
+        // `open Diskwise.app --args -scanPath ~/code -viewMode Largest` scans on launch.
         let d = UserDefaults.standard
         if let p = d.string(forKey: "scanPath") {
             scanRoot = (p as NSString).expandingTildeInPath
             if let m = d.string(forKey: "viewMode").flatMap(ViewMode.init(rawValue:)) { mode = m }
             Task { @MainActor in self.scan() }
+        } else {
+            loadLastScan()
         }
     }
 
@@ -100,29 +104,25 @@ final class AppModel {
         state = .scanning(files: 0, bytes: 0, path: rootPath)
         selection = []
         focused = nil
-        let classifier = classifier
+        let index = index
         scanTask = Task.detached(priority: .userInitiated) { [weak self] in
             do {
-                let r = try Scanner().scan(root: rootPath, progress: { p in
+                let scanner = Scanner()
+                scanner.excluded = Exclusions.paths
+                let r = try scanner.scan(root: rootPath, progress: { p in
                     Task { @MainActor in
                         guard let self, case .scanning = self.state else { return }
                         self.state = .scanning(files: p.filesSeen, bytes: p.bytesSeen, path: p.currentPath)
                     }
                 }, isCancelled: { Task.isCancelled })
-                classifier.classifyTree(r.root)
-                let cands = classifier.candidates(in: r.root)
-                var index: [Int: FileNode] = [:]
-                r.root.walk { index[$0.id] = $0; return true }
-                let vol = VolumeSummary.forPath(rootPath)
+                _ = try? index?.save(r)
+                let prepared = AppModel.prepare(r)
                 await MainActor.run {
                     guard let self else { return }
-                    self.result = r
-                    self.candidates = cands
-                    self.nodesByID = index
-                    self.current = r.root
-                    self.volume = vol
-                    self.state = .done
+                    self.apply(r, prepared)
+                    self.loadedFromIndex = nil
                 }
+                await Stats.send([Stats.scanEvent(r)], appVersion: AppInfo.version, endpoint: AppInfo.statsURL)
             } catch is CancellationError {
                 await MainActor.run { self?.state = .idle }
             } catch {
@@ -132,6 +132,47 @@ final class AppModel {
     }
 
     func cancelScan() { scanTask?.cancel() }
+
+    struct Prepared: @unchecked Sendable { let candidates: [FileNode]; let byID: [Int: FileNode] }
+
+    /// Classifies, splits Docker by type, and indexes nodes. Runs off the main thread.
+    nonisolated static func prepare(_ r: ScanResult) -> Prepared {
+        let classifier = Classifier(rules: LoadedRules.current())
+        classifier.classifyTree(r.root)
+        DockerInspector.enrich(r.root, usage: DockerInspector.usage())
+        var byID: [Int: FileNode] = [:]
+        var next = (r.root.children.isEmpty ? 0 : 0)
+        r.root.walk { n in
+            if n.isVirtual { next -= 1; n.reassignID(next) } // virtual items get unique negative ids
+            byID[n.id] = n
+            return true
+        }
+        return Prepared(candidates: classifier.candidates(in: r.root), byID: byID)
+    }
+
+    private func apply(_ r: ScanResult, _ p: Prepared) {
+        result = r
+        candidates = p.candidates
+        nodesByID = p.byID
+        current = r.root
+        volume = VolumeSummary.forPath(r.root.name)
+        scanRoot = r.root.name
+        state = .done
+    }
+
+    /// Shows the last saved scan, dated and read-only, without touching the disk. Never scans.
+    func loadLastScan() {
+        guard result == nil, let index, let saved = index.latest else { return }
+        Task.detached(priority: .userInitiated) { [weak self] in
+            guard let r = index.load(saved) else { return }
+            let prepared = AppModel.prepare(r)
+            await MainActor.run {
+                guard let self, self.result == nil else { return }
+                self.apply(r, prepared)
+                self.loadedFromIndex = saved.finishedAt
+            }
+        }
+    }
 
     // MARK: Navigation and selection
 
@@ -166,6 +207,19 @@ final class AppModel {
     func select(paths: [String]) {
         let wanted = Set(paths)
         for (id, n) in nodesByID where wanted.contains(n.path) { selection.insert(id) }
+    }
+
+    /// Adds the item to the exclusion list and hides it now; the next scan skips it entirely.
+    func neverShow(_ node: FileNode) {
+        guard !node.isVirtual else { return }
+        Exclusions.add(node.path)
+        let p = node.path
+        for (id, n) in nodesByID where n.path == p || n.path.hasPrefix(p + "/") {
+            selection.remove(id)
+        }
+        node.parent?.children.removeAll { $0.id == node.id }
+        candidates.removeAll { $0.path == p || $0.path.hasPrefix(p + "/") }
+        if focused?.id == node.id { focused = nil }
     }
 
     func reveal(_ node: FileNode) {
@@ -228,6 +282,7 @@ extension FileNode {
     }
 
     var displayName: String {
-        parent == nil ? (name as NSString).abbreviatingWithTildeInPath : name
+        if isVirtual { return classification?.owner ?? name }
+        return parent == nil ? (name as NSString).abbreviatingWithTildeInPath : name
     }
 }

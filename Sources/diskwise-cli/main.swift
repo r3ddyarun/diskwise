@@ -1,11 +1,11 @@
 import Foundation
-import MacDiskCore
+import DiskwiseCore
 
 let usage = """
-usage: macdisk scan [PATH] [--top N] [--json]   scan and list cleanup candidates (default PATH: ~)
-       macdisk review PATH... [--json]          run safety checks on items
-       macdisk clean PATH... [--yes]            dry run unless --yes is given
-       macdisk history [--json]                 show the cleanup log
+usage: diskwise scan [PATH] [--top N] [--json] [--save]   scan and list cleanup candidates (default PATH: ~)
+       diskwise review PATH... [--json]          run safety checks on items
+       diskwise clean PATH... [--yes]            dry run unless --yes is given
+       diskwise history [--json]                 show the cleanup log
 """
 
 var args = Array(CommandLine.arguments.dropFirst())
@@ -44,7 +44,7 @@ var retainedParents: [FileNode] = []
     for c in node.children { c.parent = node }
     node.size = r.root.size; node.sharedBytes = r.root.sharedBytes; node.fileCount = r.root.fileCount
     node.modified = r.root.modified; node.markers = r.root.markers; node.hiddenBytes = r.root.hiddenBytes
-    node.classification = Classifier().classify(node)
+    node.classification = Classifier(rules: LoadedRules.current()).classify(node)
     return node
 }
 
@@ -54,15 +54,21 @@ args.removeFirst()
 switch command {
 case "scan":
     let top = Int(option("--top") ?? "25") ?? 25
+    let save = flag("--save")
     let root = args.first.map { ($0 as NSString).expandingTildeInPath } ?? NSHomeDirectory()
     FileHandle.standardError.write("Scanning \(tilde(root))…\n".data(using: .utf8)!)
-    let result = try Scanner().scan(root: root, progress: { p in
+    let scanner = Scanner()
+    scanner.excluded = Exclusions.paths
+    if let w = ProcessInfo.processInfo.environment["DISKWISE_WORKERS"].flatMap(Int.init) { scanner.workers = w }
+    let result = try scanner.scan(root: root, progress: { p in
         FileHandle.standardError.write("\r\(p.filesSeen) files, \(p.bytesSeen.byteString)      ".data(using: .utf8)!)
     })
     FileHandle.standardError.write("\r".data(using: .utf8)!)
-    let classifier = Classifier()
+    let classifier = Classifier(rules: LoadedRules.current())
     classifier.classifyTree(result.root)
+    DockerInspector.enrich(result.root, usage: DockerInspector.usage())
     let cands = classifier.candidates(in: result.root)
+    if save { try? ScanIndex().save(result) }
     if json {
         struct Row: Encodable { let path: String; let size: Int64; let shared: Int64; let kind: String; let cost: String; let owner: String?; let restore: String?; let action: String; let modified: Date? }
         let rows = cands.prefix(top).map { n in
@@ -85,7 +91,8 @@ case "scan":
         }
         for n in cands.prefix(top) {
             let c = n.classification!
-            print(lpad(n.size.byteString, 10), pad(c.cost.title, 12), pad(c.kind.rawValue, 16), tilde(n.path))
+            let label = n.isVirtual ? tilde(n.parent?.path ?? "") + " › " + (c.owner ?? n.name) : tilde(n.path)
+            print(lpad(n.size.byteString, 10), pad(c.cost.title, 12), pad(c.kind.rawValue, 16), label)
         }
         print("")
         print("By cost: " + CostLabel.allCases.map { "\($0.title) \((byCost[$0] ?? 0).byteString)" }.joined(separator: " · "))

@@ -16,6 +16,10 @@ public enum ItemKind: String, Codable, Sendable, CaseIterable {
     case logs = "Logs"
     case trash = "Trash"
     case media = "Personal media"
+    case installer = "Installer"
+    case oldDownload = "Old download"
+    case iosBackup = "iOS backup"
+    case largeOldFile = "Large old file"
     case protected = "Protected"
     case unknown = "Untagged"
 }
@@ -38,6 +42,11 @@ public enum CostLabel: Int, Codable, Sendable, Comparable, CaseIterable {
         }
     }
 
+    public init?(title: String) {
+        guard let c = CostLabel.allCases.first(where: { $0.title.caseInsensitiveCompare(title) == .orderedSame }) else { return nil }
+        self = c
+    }
+
     public var meaning: String {
         switch self {
         case .free: "Regenerates by itself, no effort"
@@ -56,6 +65,8 @@ public enum CleanAction: Codable, Sendable, Equatable {
     case delete
     /// Run a tool-native command instead of touching files directly.
     case command(executable: String, arguments: [String], workingDirectory: String?)
+    /// Remove the local copy of cloud-synced files; they download again on open.
+    case evict
     /// Shown for information only; the app does not remove it.
     case none
 
@@ -64,6 +75,7 @@ public enum CleanAction: Codable, Sendable, Equatable {
         case .trash: "Move to Trash"
         case .delete: "Delete"
         case let .command(exe, args, _): ([URL(fileURLWithPath: exe).lastPathComponent] + args).joined(separator: " ")
+        case .evict: "Make online-only"
         case .none: "No action"
         }
     }
@@ -77,15 +89,21 @@ public struct Classification: Codable, Sendable, Equatable {
     public var explanation: String
     public var restore: String?
     public var action: CleanAction
+    /// Id of the rule that produced this, for logs and opt-in stats.
+    public var ruleID: String
+    /// Also look for cheaper items inside (app data folders, Docker's disk image).
+    public var isContainer: Bool
 
     public init(kind: ItemKind, cost: CostLabel, owner: String? = nil, explanation: String,
-                restore: String? = nil, action: CleanAction) {
+                restore: String? = nil, action: CleanAction, ruleID: String = "builtin", isContainer: Bool = false) {
         self.kind = kind
         self.cost = cost
         self.owner = owner
         self.explanation = explanation
         self.restore = restore
         self.action = action
+        self.ruleID = ruleID
+        self.isContainer = isContainer
     }
 }
 
@@ -93,7 +111,7 @@ public struct Classification: Codable, Sendable, Equatable {
 /// larger than the scanner's `keepFilesLargerThan` threshold, the rest roll up into
 /// their folder's totals to keep memory bounded on million-file disks.
 public final class FileNode: Identifiable, Hashable, @unchecked Sendable {
-    public let id: Int
+    public internal(set) var id: Int
     public let name: String
     public let isDirectory: Bool
     public weak var parent: FileNode?
@@ -110,6 +128,12 @@ public final class FileNode: Identifiable, Hashable, @unchecked Sendable {
     /// Interesting file names seen directly inside this folder (Cargo.toml, .git, pyvenv.cfg ...).
     public var markers: Set<String> = []
     public var classification: Classification?
+    /// Spotlight's "last opened" date, filled in for large files only.
+    public var lastUsed: Date?
+    /// Not a real file: a synthetic item such as "Docker build cache".
+    public var isVirtual = false
+
+    public func reassignID(_ new: Int) { id = new }
 
     public init(id: Int, name: String, isDirectory: Bool, parent: FileNode?) {
         self.id = id

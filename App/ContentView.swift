@@ -1,17 +1,21 @@
-import MacDiskCore
+import DiskwiseCore
 import SwiftUI
 
 @main
-struct MacDiskApp: App {
+struct DiskwiseApp: App {
     @State private var model = AppModel()
+    @StateObject private var updater = Updater()
 
     var body: some Scene {
-        Window("MacDisk", id: "main") {
+        Window("Diskwise", id: "main") {
             ContentView()
                 .environment(model)
                 .frame(minWidth: 900, minHeight: 560)
         }
         .commands {
+            CommandGroup(after: .appInfo) {
+                Button("Check for Updates…") { updater.check() }.disabled(!updater.canCheck)
+            }
             CommandGroup(after: .newItem) {
                 Button("Scan Folder…") { model.chooseFolderAndScan() }.keyboardShortcut("o")
                 Button("Rescan") { model.scan() }.keyboardShortcut("r").disabled(model.result == nil)
@@ -21,6 +25,9 @@ struct MacDiskApp: App {
                     Button(m.rawValue) { model.mode = m }.keyboardShortcut(KeyEquivalent(Character("\(i + 1)")))
                 }
             }
+        }
+        Settings {
+            SettingsView().environmentObject(updater)
         }
     }
 }
@@ -79,7 +86,7 @@ struct ContentView: View {
             InspectorView().inspectorColumnWidth(min: 260, ideal: 320, max: 460)
         }
         .sheet(isPresented: $model.showReview) { ReviewSheet().environment(model) }
-        .navigationTitle("MacDisk")
+        .navigationTitle("Diskwise")
         .navigationSubtitle(subtitle)
         .onChange(of: model.state) { _, state in
             guard state == .done, let path = Snapshot.path else { return }
@@ -126,7 +133,7 @@ struct WelcomeView: View {
         VStack(spacing: 18) {
             Image(systemName: "internaldrive").font(.system(size: 56)).foregroundStyle(.tint)
             Text("See what fills your disk, and what deleting it costs").font(.title2.bold())
-            Text("MacDisk scans a folder once, tags build output, caches, worktrees and app data, and checks every item before anything is removed. Nothing leaves this Mac.")
+            Text("Diskwise scans a folder once, tags build output, caches, worktrees and app data, and checks every item before anything is removed. Nothing leaves this Mac.")
                 .multilineTextAlignment(.center).foregroundStyle(.secondary).frame(maxWidth: 520)
             if !model.hasFullDiskAccess {
                 GroupBox {
@@ -134,9 +141,19 @@ struct WelcomeView: View {
                         Image(systemName: "lock.shield").foregroundStyle(.orange)
                         VStack(alignment: .leading, spacing: 6) {
                             Text("Full Disk Access is off").bold()
-                            Text("Without it, folders like Mail, Safari and other apps' containers can't be measured and show up as unreadable. Turn it on in System Settings, then rescan.")
+                            Text("Without it, folders like Mail, Safari and other apps' containers can't be measured. macOS doesn't list apps here by itself: click + in Full Disk Access, choose Diskwise (or drag it in from Finder), switch it on, then reopen Diskwise.")
                                 .font(.callout).foregroundStyle(.secondary)
-                            Button("Open Privacy Settings") { FullDiskAccess.openSettings() }
+                                .fixedSize(horizontal: false, vertical: true)
+                            HStack {
+                                Button("Open Full Disk Access") { FullDiskAccess.openSettings() }
+                                Button("Show Diskwise in Finder") {
+                                    NSWorkspace.shared.activateFileViewerSelecting([Bundle.main.bundleURL])
+                                }
+                            }
+                            if !Bundle.main.bundlePath.hasPrefix("/Applications/") {
+                                Text("Move Diskwise to Applications first; the permission is tied to this copy.")
+                                    .font(.caption).foregroundStyle(.orange)
+                            }
                         }
                     }
                 }
@@ -150,6 +167,9 @@ struct WelcomeView: View {
         }
         .padding(40)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
+            model.hasFullDiskAccess = FullDiskAccess.isGranted
+        }
     }
 }
 
@@ -185,6 +205,12 @@ struct BreadcrumbBar: View {
                     .fontWeight(n.id == folder.id ? .semibold : .regular)
             }
             Spacer()
+            if let saved = model.loadedFromIndex {
+                Label("Saved scan, \(saved.formatted(.relative(presentation: .named)))", systemImage: "clock.arrow.circlepath")
+                    .font(.caption).foregroundStyle(.orange)
+                    .help("Shown from the last scan without touching the disk. Items are re-checked before anything is removed.")
+                Button("Rescan") { model.scan() }.controlSize(.small)
+            }
             if let v = model.volume, v.purgeable > 0 {
                 Text("\(v.purgeable.byteString) purgeable").font(.caption).foregroundStyle(.secondary)
                     .help("Space macOS frees on its own when needed (caches, local snapshots)")

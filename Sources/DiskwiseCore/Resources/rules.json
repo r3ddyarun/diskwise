@@ -1,0 +1,1016 @@
+{
+ "version": 1,
+ "rules": [
+  {
+   "id": "node-modules",
+   "match": {
+    "names": [
+     "node_modules"
+    ],
+    "notParentNames": [
+     "node_modules"
+    ]
+   },
+   "kind": "Build output",
+   "cost": "Rebuild",
+   "explanation": "JavaScript dependencies installed for this project.",
+   "action": {
+    "type": "delete"
+   },
+   "owner": "$parent",
+   "restore": "npm install",
+   "restoreByParentMarker": [
+    [
+     "pnpm-lock.yaml",
+     "pnpm install"
+    ],
+    [
+     "yarn.lock",
+     "yarn install"
+    ],
+    [
+     "bun.lockb",
+     "bun install"
+    ],
+    [
+     "package-lock.json",
+     "npm install"
+    ]
+   ]
+  },
+  {
+   "id": "python-venv",
+   "match": {
+    "names": [
+     ".venv",
+     "venv"
+    ]
+   },
+   "kind": "Build output",
+   "cost": "Rebuild",
+   "explanation": "Python virtual environment for this project.",
+   "action": {
+    "type": "delete"
+   },
+   "owner": "$parent",
+   "restore": "python -m venv .venv && pip install -r requirements.txt",
+   "restoreByParentMarker": [
+    [
+     "uv.lock",
+     "uv sync"
+    ],
+    [
+     "poetry.lock",
+     "poetry install"
+    ]
+   ]
+  },
+  {
+   "id": "python-venv-env",
+   "match": {
+    "names": [
+     "env"
+    ],
+    "markersAny": [
+     "pyvenv.cfg"
+    ]
+   },
+   "kind": "Build output",
+   "cost": "Rebuild",
+   "explanation": "Python virtual environment for this project.",
+   "action": {
+    "type": "delete"
+   },
+   "owner": "$parent",
+   "restore": "python -m venv env && pip install -r requirements.txt"
+  },
+  {
+   "id": "rust-target",
+   "match": {
+    "names": [
+     "target"
+    ],
+    "parentMarkersAny": [
+     "Cargo.toml"
+    ]
+   },
+   "kind": "Build output",
+   "cost": "Rebuild",
+   "explanation": "Rust build output. Incremental builds start from scratch after removal.",
+   "action": {
+    "type": "command",
+    "command": [
+     "cargo",
+     "clean"
+    ],
+    "cwd": "$parent"
+   },
+   "owner": "$parent",
+   "restore": "cargo build"
+  },
+  {
+   "id": "js-framework-cache",
+   "match": {
+    "names": [
+     ".next",
+     ".nuxt",
+     ".turbo",
+     ".svelte-kit",
+     ".parcel-cache",
+     ".angular",
+     ".expo"
+    ]
+   },
+   "kind": "Build output",
+   "cost": "Free",
+   "explanation": "Framework build cache, rebuilt on the next dev or build run.",
+   "action": {
+    "type": "delete"
+   },
+   "owner": "$parent",
+   "restore": "npm run build"
+  },
+  {
+   "id": "python-tool-cache",
+   "match": {
+    "names": [
+     "__pycache__",
+     ".pytest_cache",
+     ".mypy_cache",
+     ".ruff_cache",
+     ".tox"
+    ]
+   },
+   "kind": "Build output",
+   "cost": "Free",
+   "explanation": "Python tool cache, recreated automatically.",
+   "action": {
+    "type": "delete"
+   },
+   "owner": "$parent"
+  },
+  {
+   "id": "swiftpm-build",
+   "match": {
+    "names": [
+     ".build"
+    ],
+    "parentMarkersAny": [
+     "Package.swift"
+    ]
+   },
+   "kind": "Build output",
+   "cost": "Rebuild",
+   "explanation": "Swift Package Manager build output.",
+   "action": {
+    "type": "delete"
+   },
+   "owner": "$parent",
+   "restore": "swift build"
+  },
+  {
+   "id": "gradle-project",
+   "match": {
+    "names": [
+     ".gradle"
+    ],
+    "notUnder": "~/.gradle"
+   },
+   "kind": "Build output",
+   "cost": "Rebuild",
+   "explanation": "Gradle build cache for this project.",
+   "action": {
+    "type": "delete"
+   },
+   "owner": "$parent",
+   "restore": "./gradlew build"
+  },
+  {
+   "id": "gradle-build",
+   "match": {
+    "names": [
+     "build"
+    ],
+    "parentMarkersAny": [
+     "build.gradle",
+     "build.gradle.kts"
+    ]
+   },
+   "kind": "Build output",
+   "cost": "Rebuild",
+   "explanation": "Gradle build output for this project.",
+   "action": {
+    "type": "delete"
+   },
+   "owner": "$parent",
+   "restore": "./gradlew build"
+  },
+  {
+   "id": "cocoapods-pods",
+   "match": {
+    "names": [
+     "Pods"
+    ],
+    "parentMarkersAny": [
+     "Podfile"
+    ]
+   },
+   "kind": "Build output",
+   "cost": "Rebuild",
+   "explanation": "CocoaPods dependencies.",
+   "action": {
+    "type": "delete"
+   },
+   "owner": "$parent",
+   "restore": "pod install"
+  },
+  {
+   "id": "cachedir-tag",
+   "match": {
+    "markersAny": [
+     "CACHEDIR.TAG"
+    ]
+   },
+   "kind": "Package cache",
+   "cost": "Free",
+   "explanation": "Folder marked as a cache by the tool that made it (CACHEDIR.TAG).",
+   "action": {
+    "type": "delete"
+   }
+  },
+  {
+   "id": "xcode-deriveddata",
+   "match": {
+    "path": "~/Library/Developer/Xcode/DerivedData"
+   },
+   "kind": "Xcode",
+   "cost": "Free",
+   "explanation": "Xcode build products and indexes. Rebuilt on the next build.",
+   "action": {
+    "type": "delete"
+   },
+   "owner": "Xcode",
+   "restore": "Build in Xcode"
+  },
+  {
+   "id": "xcode-archives",
+   "match": {
+    "path": "~/Library/Developer/Xcode/Archives"
+   },
+   "kind": "Xcode",
+   "cost": "Loss",
+   "explanation": "Archived app builds, including dSYMs needed to symbolicate crash reports for shipped versions.",
+   "action": {
+    "type": "trash"
+   },
+   "owner": "Xcode"
+  },
+  {
+   "id": "xcode-device-support",
+   "match": {
+    "childOf": "~/Library/Developer/Xcode/iOS DeviceSupport"
+   },
+   "kind": "Xcode",
+   "cost": "Re-download",
+   "explanation": "Debug symbols copied from a device you connected. Copied again when it reconnects.",
+   "action": {
+    "type": "trash"
+   },
+   "owner": "Xcode",
+   "restore": "Reconnect the device"
+  },
+  {
+   "id": "xcode-device-support-watch",
+   "match": {
+    "childOf": "~/Library/Developer/Xcode/watchOS DeviceSupport"
+   },
+   "kind": "Xcode",
+   "cost": "Re-download",
+   "explanation": "Debug symbols copied from a paired watch.",
+   "action": {
+    "type": "trash"
+   },
+   "owner": "Xcode",
+   "restore": "Reconnect the device"
+  },
+  {
+   "id": "simulator-devices",
+   "match": {
+    "path": "~/Library/Developer/CoreSimulator/Devices"
+   },
+   "kind": "Xcode",
+   "cost": "Rebuild",
+   "explanation": "Simulator devices and the apps installed on them. Deleting unavailable devices is free.",
+   "action": {
+    "type": "command",
+    "command": [
+     "xcrun",
+     "simctl",
+     "delete",
+     "unavailable"
+    ]
+   },
+   "owner": "Simulator",
+   "restore": "Create devices in Xcode"
+  },
+  {
+   "id": "simulator-caches",
+   "match": {
+    "path": "~/Library/Developer/CoreSimulator/Caches"
+   },
+   "kind": "Xcode",
+   "cost": "Free",
+   "explanation": "Simulator dyld and runtime caches.",
+   "action": {
+    "type": "delete"
+   },
+   "owner": "Simulator"
+  },
+  {
+   "id": "xcode-cache",
+   "match": {
+    "path": "~/Library/Caches/com.apple.dt.Xcode"
+   },
+   "kind": "Xcode",
+   "cost": "Free",
+   "explanation": "Xcode cache.",
+   "action": {
+    "type": "delete"
+   },
+   "owner": "Xcode"
+  },
+  {
+   "id": "homebrew-cache",
+   "match": {
+    "path": "~/Library/Caches/Homebrew"
+   },
+   "kind": "Package cache",
+   "cost": "Free",
+   "explanation": "Downloaded bottles and source archives.",
+   "action": {
+    "type": "command",
+    "command": [
+     "brew",
+     "cleanup",
+     "--prune=all"
+    ]
+   },
+   "owner": "Homebrew"
+  },
+  {
+   "id": "npm-cache",
+   "match": {
+    "path": "~/.npm"
+   },
+   "kind": "Package cache",
+   "cost": "Free",
+   "explanation": "npm's package cache.",
+   "action": {
+    "type": "command",
+    "command": [
+     "npm",
+     "cache",
+     "clean",
+     "--force"
+    ]
+   },
+   "owner": "npm"
+  },
+  {
+   "id": "pnpm-store",
+   "match": {
+    "path": "~/Library/pnpm"
+   },
+   "kind": "Package cache",
+   "cost": "Free",
+   "explanation": "pnpm's content-addressed store. Projects hardlink into it, so removing it frees less than its size.",
+   "action": {
+    "type": "command",
+    "command": [
+     "pnpm",
+     "store",
+     "prune"
+    ]
+   },
+   "owner": "pnpm"
+  },
+  {
+   "id": "pnpm-store-xdg",
+   "match": {
+    "path": "~/.local/share/pnpm"
+   },
+   "kind": "Package cache",
+   "cost": "Free",
+   "explanation": "pnpm's content-addressed store.",
+   "action": {
+    "type": "command",
+    "command": [
+     "pnpm",
+     "store",
+     "prune"
+    ]
+   },
+   "owner": "pnpm"
+  },
+  {
+   "id": "yarn-cache",
+   "match": {
+    "path": "~/Library/Caches/Yarn"
+   },
+   "kind": "Package cache",
+   "cost": "Free",
+   "explanation": "Yarn's package cache.",
+   "action": {
+    "type": "command",
+    "command": [
+     "yarn",
+     "cache",
+     "clean"
+    ]
+   },
+   "owner": "Yarn"
+  },
+  {
+   "id": "yarn-berry-cache",
+   "match": {
+    "path": "~/.yarn/berry/cache"
+   },
+   "kind": "Package cache",
+   "cost": "Free",
+   "explanation": "Yarn Berry's global cache.",
+   "action": {
+    "type": "delete"
+   },
+   "owner": "Yarn"
+  },
+  {
+   "id": "uv-cache",
+   "match": {
+    "path": "~/.cache/uv"
+   },
+   "kind": "Package cache",
+   "cost": "Free",
+   "explanation": "uv's wheel and download cache. Fails while a uv process holds it open.",
+   "action": {
+    "type": "command",
+    "command": [
+     "uv",
+     "cache",
+     "clean"
+    ]
+   },
+   "owner": "uv"
+  },
+  {
+   "id": "pip-cache",
+   "match": {
+    "path": "~/Library/Caches/pip"
+   },
+   "kind": "Package cache",
+   "cost": "Free",
+   "explanation": "pip's download cache.",
+   "action": {
+    "type": "delete"
+   },
+   "owner": "pip"
+  },
+  {
+   "id": "poetry-cache",
+   "match": {
+    "path": "~/Library/Caches/pypoetry"
+   },
+   "kind": "Package cache",
+   "cost": "Free",
+   "explanation": "Poetry's cache.",
+   "action": {
+    "type": "delete"
+   },
+   "owner": "Poetry"
+  },
+  {
+   "id": "cargo-registry",
+   "match": {
+    "path": "~/.cargo/registry"
+   },
+   "kind": "Package cache",
+   "cost": "Re-download",
+   "explanation": "Downloaded crate sources and index.",
+   "action": {
+    "type": "trash"
+   },
+   "owner": "Cargo",
+   "restore": "Fetched on the next cargo build"
+  },
+  {
+   "id": "cargo-git",
+   "match": {
+    "path": "~/.cargo/git"
+   },
+   "kind": "Package cache",
+   "cost": "Re-download",
+   "explanation": "Git checkouts of crate dependencies.",
+   "action": {
+    "type": "trash"
+   },
+   "owner": "Cargo",
+   "restore": "Fetched on the next cargo build"
+  },
+  {
+   "id": "go-modcache",
+   "match": {
+    "path": "~/go/pkg/mod"
+   },
+   "kind": "Package cache",
+   "cost": "Re-download",
+   "explanation": "Go module cache.",
+   "action": {
+    "type": "command",
+    "command": [
+     "go",
+     "clean",
+     "-modcache"
+    ]
+   },
+   "owner": "Go"
+  },
+  {
+   "id": "go-buildcache",
+   "match": {
+    "path": "~/Library/Caches/go-build"
+   },
+   "kind": "Package cache",
+   "cost": "Free",
+   "explanation": "Go build cache.",
+   "action": {
+    "type": "command",
+    "command": [
+     "go",
+     "clean",
+     "-cache"
+    ]
+   },
+   "owner": "Go"
+  },
+  {
+   "id": "gradle-caches",
+   "match": {
+    "path": "~/.gradle/caches"
+   },
+   "kind": "Package cache",
+   "cost": "Re-download",
+   "explanation": "Gradle dependency and build cache.",
+   "action": {
+    "type": "trash"
+   },
+   "owner": "Gradle"
+  },
+  {
+   "id": "maven-repo",
+   "match": {
+    "path": "~/.m2/repository"
+   },
+   "kind": "Package cache",
+   "cost": "Re-download",
+   "explanation": "Maven's local repository.",
+   "action": {
+    "type": "trash"
+   },
+   "owner": "Maven"
+  },
+  {
+   "id": "cocoapods-cache",
+   "match": {
+    "path": "~/Library/Caches/CocoaPods"
+   },
+   "kind": "Package cache",
+   "cost": "Free",
+   "explanation": "CocoaPods download cache.",
+   "action": {
+    "type": "command",
+    "command": [
+     "pod",
+     "cache",
+     "clean",
+     "--all"
+    ]
+   },
+   "owner": "CocoaPods"
+  },
+  {
+   "id": "swiftpm-cache",
+   "match": {
+    "path": "~/Library/Caches/org.swift.swiftpm"
+   },
+   "kind": "Package cache",
+   "cost": "Free",
+   "explanation": "Swift Package Manager repository cache.",
+   "action": {
+    "type": "delete"
+   },
+   "owner": "SwiftPM"
+  },
+  {
+   "id": "bun-cache",
+   "match": {
+    "path": "~/.bun/install/cache"
+   },
+   "kind": "Package cache",
+   "cost": "Free",
+   "explanation": "Bun's package cache.",
+   "action": {
+    "type": "command",
+    "command": [
+     "bun",
+     "pm",
+     "cache",
+     "rm"
+    ]
+   },
+   "owner": "Bun"
+  },
+  {
+   "id": "rustup-toolchain",
+   "match": {
+    "childOf": "~/.rustup/toolchains"
+   },
+   "kind": "Toolchain",
+   "cost": "Re-download",
+   "explanation": "An installed Rust toolchain.",
+   "action": {
+    "type": "trash"
+   },
+   "owner": "rustup",
+   "restore": "rustup toolchain install <name>"
+  },
+  {
+   "id": "nvm-node",
+   "match": {
+    "childOf": "~/.nvm/versions/node"
+   },
+   "kind": "Toolchain",
+   "cost": "Re-download",
+   "explanation": "An installed Node.js version.",
+   "action": {
+    "type": "trash"
+   },
+   "owner": "nvm",
+   "restore": "nvm install <version>"
+  },
+  {
+   "id": "pyenv-python",
+   "match": {
+    "childOf": "~/.pyenv/versions"
+   },
+   "kind": "Toolchain",
+   "cost": "Re-download",
+   "explanation": "An installed Python version.",
+   "action": {
+    "type": "trash"
+   },
+   "owner": "pyenv",
+   "restore": "pyenv install <version>"
+  },
+  {
+   "id": "uv-python",
+   "match": {
+    "path": "~/.local/share/uv/python"
+   },
+   "kind": "Toolchain",
+   "cost": "Re-download",
+   "explanation": "Python builds managed by uv.",
+   "action": {
+    "type": "trash"
+   },
+   "owner": "uv",
+   "restore": "Fetched by uv on demand"
+  },
+  {
+   "id": "docker-desktop",
+   "match": {
+    "path": "~/Library/Containers/com.docker.docker"
+   },
+   "kind": "Docker data",
+   "cost": "Rebuild",
+   "explanation": "Docker Desktop's disk image. Clean it by type below; volumes are never offered.",
+   "action": {
+    "type": "none"
+   },
+   "owner": "Docker",
+   "container": true
+  },
+  {
+   "id": "orbstack",
+   "match": {
+    "path": "~/.orbstack"
+   },
+   "kind": "Docker data",
+   "cost": "Rebuild",
+   "explanation": "OrbStack's container and VM data. Clean it by type below.",
+   "action": {
+    "type": "none"
+   },
+   "owner": "OrbStack",
+   "container": true
+  },
+  {
+   "id": "colima",
+   "match": {
+    "path": "~/.colima"
+   },
+   "kind": "Docker data",
+   "cost": "Rebuild",
+   "explanation": "Colima's VM disk. Clean it by type below.",
+   "action": {
+    "type": "none"
+   },
+   "owner": "Colima",
+   "container": true
+  },
+  {
+   "id": "huggingface",
+   "match": {
+    "path": "~/.cache/huggingface"
+   },
+   "kind": "AI models",
+   "cost": "Re-download",
+   "explanation": "Downloaded models and datasets.",
+   "action": {
+    "type": "trash"
+   },
+   "owner": "Hugging Face",
+   "restore": "Downloaded again on first use"
+  },
+  {
+   "id": "ollama-models",
+   "match": {
+    "path": "~/.ollama/models"
+   },
+   "kind": "AI models",
+   "cost": "Re-download",
+   "explanation": "Pulled Ollama models.",
+   "action": {
+    "type": "trash"
+   },
+   "owner": "Ollama",
+   "restore": "ollama pull <model>"
+  },
+  {
+   "id": "lmstudio-models",
+   "match": {
+    "path": "~/.lmstudio/models"
+   },
+   "kind": "AI models",
+   "cost": "Re-download",
+   "explanation": "Downloaded LM Studio models.",
+   "action": {
+    "type": "trash"
+   },
+   "owner": "LM Studio",
+   "restore": "Download in LM Studio"
+  },
+  {
+   "id": "claude-vm-bundles",
+   "match": {
+    "path": "~/Library/Application Support/Claude/vm_bundles"
+   },
+   "kind": "AI models",
+   "cost": "Re-download",
+   "explanation": "Claude desktop's sandbox VM image. Downloaded again when a feature needs it. Quit Claude first.",
+   "action": {
+    "type": "trash"
+   },
+   "owner": "Claude",
+   "restore": "Downloaded by Claude on demand"
+  },
+  {
+   "id": "ios-backup",
+   "match": {
+    "childOf": "~/Library/Application Support/MobileSync/Backup"
+   },
+   "kind": "iOS backup",
+   "cost": "Loss",
+   "explanation": "A local iPhone or iPad backup. Gone for good unless the device or iCloud has another backup.",
+   "action": {
+    "type": "trash"
+   },
+   "owner": "iPhone"
+  },
+  {
+   "id": "cloud-storage",
+   "match": {
+    "childOf": "~/Library/CloudStorage"
+   },
+   "kind": "Cloud-synced",
+   "cost": "Re-download",
+   "explanation": "Cloud-synced files kept on this Mac. Making them online-only frees space; they download again when opened.",
+   "action": {
+    "type": "evict"
+   }
+  },
+  {
+   "id": "icloud-drive",
+   "match": {
+    "path": "~/Library/Mobile Documents/com~apple~CloudDocs"
+   },
+   "kind": "Cloud-synced",
+   "cost": "Re-download",
+   "explanation": "iCloud Drive files kept on this Mac. Making them online-only frees space; they download again when opened.",
+   "action": {
+    "type": "evict"
+   },
+   "owner": "iCloud Drive"
+  },
+  {
+   "id": "electron-cache",
+   "match": {
+    "names": [
+     "Cache",
+     "Code Cache",
+     "GPUCache",
+     "CachedData",
+     "DawnCache",
+     "DawnGraphiteCache",
+     "DawnWebGPUCache",
+     "Service Worker",
+     "CachedExtensionVSIXs",
+     "ShaderCache"
+    ],
+    "under": "~/Library/Application Support"
+   },
+   "kind": "App cache",
+   "cost": "Free",
+   "explanation": "Browser-engine cache inside an app. Quit the app before removing.",
+   "action": {
+    "type": "delete"
+   },
+   "owner": "$app"
+  },
+  {
+   "id": "user-caches",
+   "match": {
+    "childOf": "~/Library/Caches"
+   },
+   "kind": "App cache",
+   "cost": "Free",
+   "explanation": "Cache folder for an app. Apps rebuild these as needed.",
+   "action": {
+    "type": "delete"
+   },
+   "owner": "$name"
+  },
+  {
+   "id": "app-support",
+   "match": {
+    "childOf": "~/Library/Application Support"
+   },
+   "kind": "App data",
+   "cost": "Loss",
+   "explanation": "Settings and data for an app. May hold things that exist nowhere else.",
+   "action": {
+    "type": "trash"
+   },
+   "owner": "$name",
+   "container": true
+  },
+  {
+   "id": "app-containers",
+   "match": {
+    "childOf": "~/Library/Containers"
+   },
+   "kind": "App data",
+   "cost": "Loss",
+   "explanation": "Sandboxed app container. Removing it resets the app.",
+   "action": {
+    "type": "trash"
+   },
+   "owner": "$name",
+   "container": true
+  },
+  {
+   "id": "group-containers",
+   "match": {
+    "childOf": "~/Library/Group Containers"
+   },
+   "kind": "App data",
+   "cost": "Loss",
+   "explanation": "Shared app container. Removing it resets the apps that use it.",
+   "action": {
+    "type": "trash"
+   },
+   "owner": "$name",
+   "container": true
+  },
+  {
+   "id": "installer",
+   "match": {
+    "nameSuffixes": [
+     ".dmg",
+     ".pkg",
+     ".xip",
+     ".iso",
+     ".mpkg"
+    ],
+    "files": true
+   },
+   "kind": "Installer",
+   "cost": "Re-download",
+   "explanation": "Installer image. Usually safe once the app is installed.",
+   "action": {
+    "type": "trash"
+   },
+   "restore": "Download again from the vendor"
+  },
+  {
+   "id": "old-download",
+   "match": {
+    "childOf": "~/Downloads",
+    "any": true,
+    "unusedDays": 90
+   },
+   "kind": "Old download",
+   "cost": "Loss",
+   "explanation": "In Downloads and not opened for 90 days or more.",
+   "action": {
+    "type": "trash"
+   }
+  },
+  {
+   "id": "large-old-file",
+   "match": {
+    "files": true,
+    "minBytes": 1000000000,
+    "unusedDays": 180
+   },
+   "kind": "Large old file",
+   "cost": "Loss",
+   "explanation": "Over 1 GB and not opened for six months or more.",
+   "action": {
+    "type": "trash"
+   }
+  },
+  {
+   "id": "user-logs",
+   "match": {
+    "path": "~/Library/Logs"
+   },
+   "kind": "Logs",
+   "cost": "Free",
+   "explanation": "App and system logs for your account.",
+   "action": {
+    "type": "delete"
+   }
+  },
+  {
+   "id": "trash",
+   "match": {
+    "path": "~/.Trash"
+   },
+   "kind": "Trash",
+   "cost": "Loss",
+   "explanation": "Items already in the Trash. Emptying it is permanent.",
+   "action": {
+    "type": "none"
+   },
+   "owner": "Finder"
+  },
+  {
+   "id": "media-movies",
+   "match": {
+    "path": "~/Movies"
+   },
+   "kind": "Personal media",
+   "cost": "Loss",
+   "explanation": "Your videos.",
+   "action": {
+    "type": "trash"
+   },
+   "container": true
+  },
+  {
+   "id": "media-music",
+   "match": {
+    "path": "~/Music"
+   },
+   "kind": "Personal media",
+   "cost": "Loss",
+   "explanation": "Your music.",
+   "action": {
+    "type": "trash"
+   },
+   "container": true
+  },
+  {
+   "id": "media-pictures",
+   "match": {
+    "path": "~/Pictures"
+   },
+   "kind": "Personal media",
+   "cost": "Loss",
+   "explanation": "Your pictures.",
+   "action": {
+    "type": "trash"
+   },
+   "container": true
+  }
+ ]
+}

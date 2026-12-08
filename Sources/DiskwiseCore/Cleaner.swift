@@ -30,11 +30,33 @@ public final class Cleaner: @unchecked Sendable {
         self.logURL = logURL
     }
 
-    public static var defaultLogURL: URL {
+    public static var supportDirectory: URL {
         let dir = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
-            .appendingPathComponent("MacDisk", isDirectory: true)
+            .appendingPathComponent("Diskwise", isDirectory: true)
         try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
-        return dir.appendingPathComponent("cleanup-log.jsonl")
+        return dir
+    }
+
+    public static var defaultLogURL: URL { supportDirectory.appendingPathComponent("cleanup-log.jsonl") }
+
+    /// Removes local copies of cloud-synced files (iCloud Drive and File Provider folders such as
+    /// Google Drive), the same request Finder's "Remove Download" makes. Returns (evicted, failed, firstError).
+    public static func evict(under path: String) -> (Int, Int, String?) {
+        let fm = FileManager.default
+        var ok = 0, failed = 0
+        var firstError: String?
+        let root = URL(fileURLWithPath: path)
+        let keys: [URLResourceKey] = [.isRegularFileKey]
+        guard let e = fm.enumerator(at: root, includingPropertiesForKeys: keys, options: [.skipsPackageDescendants]) else {
+            return (0, 1, "Couldn't list the folder.")
+        }
+        for case let url as URL in e {
+            guard (try? url.resourceValues(forKeys: Set(keys)).isRegularFile) == true else { continue }
+            do { try fm.evictUbiquitousItem(at: url); ok += 1 }
+            catch { failed += 1; if firstError == nil { firstError = error.localizedDescription } }
+            if failed > 50 && ok == 0 { break } // provider doesn't support it; stop early
+        }
+        return (ok, failed, firstError)
     }
 
     /// Builds the plan. Blocked items are left out; Loss items always go to the Trash.
@@ -57,10 +79,13 @@ public final class Cleaner: @unchecked Sendable {
         let checksByPath = Dictionary(reviews.map { ($0.path, $0.checks) }, uniquingKeysWith: { a, _ in a })
         var records: [CleanupRecord] = []
         for step in steps {
-            let before = Self.volumeAvailable(for: step.path)
+            let before = Self.volumeAvailable(for: (step.path as NSString).deletingLastPathComponent)
             var ok = true
             var message: String?
-            if !dryRun {
+            let isVirtual = step.path.contains("/#")
+            if !dryRun && !isVirtual && !FileManager.default.fileExists(atPath: step.path) {
+                ok = false; message = "No longer exists; skipped."
+            } else if !dryRun {
                 switch step.action {
                 case .trash:
                     do { try FileManager.default.trashItem(at: URL(fileURLWithPath: step.path), resultingItemURL: nil) }
@@ -76,6 +101,11 @@ public final class Cleaner: @unchecked Sendable {
                     } else {
                         ok = false; message = "Couldn't run \(exe)."
                     }
+                case .evict:
+                    let (n, bad, err) = Cleaner.evict(under: step.path)
+                    ok = n > 0
+                    message = ok ? "\(n) file(s) made online-only\(bad > 0 ? ", \(bad) skipped" : "")."
+                        : "This provider didn't accept the request (\(err ?? "unknown error")). Use its own settings to make files online-only."
                 case .none:
                     ok = false; message = "No action for this item."
                 }

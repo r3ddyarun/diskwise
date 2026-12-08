@@ -2,15 +2,15 @@
 import PackageDescription
 
 let package = Package(
-    name: "MacDisk",
-    platforms: [.macOS(.v26)],
+    name: "Diskwise",
+    platforms: [.macOS(.v14)],
     products: [
-        .library(name: "MacDiskCore", targets: ["MacDiskCore"]),
-        .executable(name: "macdisk", targets: ["macdisk-cli"]),
+        .library(name: "DiskwiseCore", targets: ["DiskwiseCore"]),
+        .executable(name: "diskwise", targets: ["diskwise-cli"]),
     ],
     targets: [
-        .target(name: "MacDiskCore"),
-        .executableTarget(name: "macdisk-cli", dependencies: ["MacDiskCore"]),
-        .testTarget(name: "MacDiskCoreTests", dependencies: ["MacDiskCore"]),
+        .target(name: "DiskwiseCore", resources: [.copy("Resources/rules.json")]),
+        .executableTarget(name: "diskwise-cli", dependencies: ["DiskwiseCore"]),
+        .testTarget(name: "DiskwiseCoreTests", dependencies: ["DiskwiseCore"]),
     ]
 )

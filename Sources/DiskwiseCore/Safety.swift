@@ -41,9 +41,13 @@ public struct SafetyChecker: Sendable {
         var checks: [CheckResult] = []
         let path = node.path
 
+        if !node.isVirtual && !FileManager.default.fileExists(atPath: path) {
+            checks.append(.init(check: "Missing", severity: .block, detail: "No longer exists; the scan is out of date. Rescan to refresh."))
+        }
+
         if c.kind == .protected || c.action == .none {
             checks.append(.init(check: "Protected path", severity: .block,
-                                detail: c.kind == .protected ? "MacDisk never removes this." : "Information only; remove it from its own app."))
+                                detail: c.kind == .protected ? "Diskwise never removes this." : "Information only; remove it from its own app."))
         }
 
         if c.kind == .gitWorktree || node.markers.contains(".git/") {
@@ -71,7 +75,7 @@ public struct SafetyChecker: Sendable {
             }
         }
 
-        if let owner = RunningApps.blockingApp(for: path, kind: c.kind) {
+        if c.kind != .docker, let owner = RunningApps.blockingApp(for: path, kind: c.kind) {
             checks.append(.init(check: "App running", severity: .warn, detail: "Quit \(owner) first."))
         }
 
@@ -80,7 +84,9 @@ public struct SafetyChecker: Sendable {
                                 detail: "Changed \(RelativeDateTimeFormatter().localizedString(for: m, relativeTo: Date())); starts unticked."))
         }
 
-        let reclaim = node.isDirectory ? Reclaim.privateBytes(under: path) : Reclaim.privateBytes(ofFile: path)
+        let reclaim: Int64? = node.isVirtual ? node.size
+            : c.action == .evict ? nil
+            : node.isDirectory ? Reclaim.privateBytes(under: path) : Reclaim.privateBytes(ofFile: path)
         let reclaimable = min(reclaim ?? (node.size - node.sharedBytes), node.size)
         if reclaimable < node.size * 9 / 10 {
             checks.append(.init(check: "Shared blocks", severity: .info,
@@ -88,8 +94,8 @@ public struct SafetyChecker: Sendable {
         }
 
         if c.kind == .docker {
-            checks.append(.init(check: "Docker volumes", severity: .info,
-                                detail: "Prune keeps volumes. Remove volumes one at a time in Docker."))
+            checks.append(.init(check: "Docker", severity: .info,
+                                detail: "Runs through the docker CLI, so Docker must be running. Volumes are never touched; the disk image may shrink only after Docker reclaims space."))
         }
 
         if cost == .loss && c.action != .none && c.kind != .protected {

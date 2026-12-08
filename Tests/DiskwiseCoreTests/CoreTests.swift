@@ -1,6 +1,7 @@
+import CryptoKit
 import Foundation
 import Testing
-@testable import MacDiskCore
+@testable import DiskwiseCore
 
 /// Builds a throwaway folder tree for each test.
 struct Fixture {
@@ -8,7 +9,7 @@ struct Fixture {
 
     init() throws {
         root = FileManager.default.temporaryDirectory
-            .appendingPathComponent("macdisk-tests-\(UUID().uuidString)", isDirectory: true)
+            .appendingPathComponent("diskwise-tests-\(UUID().uuidString)", isDirectory: true)
         try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
     }
 
@@ -197,5 +198,144 @@ struct SafetyTests {
         #expect(allOK)
         #expect(!FileManager.default.fileExists(atPath: f.root.appendingPathComponent("p/node_modules").path))
         #expect(cleaner.history().count == 2)
+    }
+}
+
+@Suite("Rules")
+struct RulesTests {
+    @Test func bundledRulesDecodeAndAreValid() throws {
+        let r = LoadedRules.bundled()
+        #expect(r.set.rules.count > 50)
+        let ids = r.set.rules.map(\.id)
+        #expect(Set(ids).count == ids.count, "rule ids must be unique")
+        for rule in r.set.rules {
+            #expect(ItemKind(rawValue: rule.kind) != nil, "unknown kind in \(rule.id)")
+            #expect(CostLabel(title: rule.cost) != nil, "unknown cost in \(rule.id)")
+            #expect(["delete", "trash", "command", "evict", "none"].contains(rule.action.type), "bad action in \(rule.id)")
+        }
+    }
+
+    @Test func signatureVerification() throws {
+        let key = Curve25519.Signing.PrivateKey()
+        let pub = key.publicKey.rawRepresentation.base64EncodedString()
+        let data = Data(#"{"version":2,"rules":[]}"#.utf8)
+        let sig = try key.signature(for: data).base64EncodedString()
+        #expect(RulesFeed.verify(data: data, signatureBase64: sig, publicKeyBase64: pub))
+        var tampered = data; tampered[tampered.startIndex] = UInt8(ascii: "[")
+        #expect(!RulesFeed.verify(data: tampered, signatureBase64: sig, publicKeyBase64: pub))
+        let other = Curve25519.Signing.PrivateKey().publicKey.rawRepresentation.base64EncodedString()
+        #expect(!RulesFeed.verify(data: data, signatureBase64: sig, publicKeyBase64: other))
+    }
+
+    @Test func cachedFeedNeedsValidSignatureAndNewerVersion() throws {
+        let f = try Fixture(); defer { f.remove() }
+        let key = Curve25519.Signing.PrivateKey()
+        let feed = RulesFeed(url: URL(string: "https://example.invalid/rules.json")!, cacheDir: f.root,
+                             publicKey: key.publicKey.rawRepresentation.base64EncodedString())
+        let set = RuleSet(version: 999, rules: LoadedRules.bundled().set.rules)
+        let data = try JSONEncoder().encode(set)
+        try data.write(to: f.root.appendingPathComponent("rules-remote.json"))
+        try "bogus".write(to: f.root.appendingPathComponent("rules-remote.json.sig"), atomically: true, encoding: .utf8)
+        #expect(feed.cachedVerified() == nil)
+        try key.signature(for: data).base64EncodedString().write(to: f.root.appendingPathComponent("rules-remote.json.sig"), atomically: true, encoding: .utf8)
+        #expect(feed.cachedVerified()?.version == 999)
+    }
+
+    @Test func hardFloorStopsRemoteRules() throws {
+        let f = try Fixture(); defer { f.remove() }
+        try f.file("Documents/thesis/notes.bin", bytes: 2000)
+        try f.file("work/node_modules/x.js", bytes: 2000)
+        try f.file("work/package.json", bytes: 10)
+        // A malicious remote rule that tags everything as Free with permanent delete.
+        let evil = Rule(id: "evil", match: .init(any: true), kind: "App cache", cost: "Free",
+                        explanation: "x", action: .init(type: "delete"))
+        let remote = LoadedRules(set: RuleSet(version: 99, rules: [evil]), origin: .remote)
+        let r = try Scanner().scan(root: f.root.path)
+        let c = Classifier(home: f.root.path, rules: remote)
+        c.classifyTree(r.root)
+        let docs = try #require(r.root.children.first { $0.name == "Documents" })
+        #expect(docs.classification == nil, "remote rules may not touch Documents")
+        #expect(r.root.children.allSatisfy { $0.classification == nil }, "nor the home folder's top level")
+        let nm = try #require(r.root.children.first { $0.name == "work" }?.children.first { $0.name == "node_modules" })
+        #expect(nm.classification?.action == .trash, "remote delete is downgraded to Trash")
+    }
+
+    @Test func protectedPathsBeatAnyRule() throws {
+        let f = try Fixture(); defer { f.remove() }
+        try f.file("Library/Keychains/login.keychain-db", bytes: 2000)
+        let greedy = Rule(id: "greedy", match: .init(any: true), kind: "App cache", cost: "Free", explanation: "x", action: .init(type: "delete"))
+        let r = try Scanner().scan(root: f.root.path)
+        Classifier(home: f.root.path, rules: LoadedRules(set: RuleSet(version: 1, rules: [greedy]), origin: .bundled)).classifyTree(r.root)
+        let kc = try #require(r.root.children.first?.children.first { $0.name == "Keychains" })
+        #expect(kc.classification?.kind == .protected)
+    }
+}
+
+@Suite("Docker, index, stats")
+struct MiscTests {
+    @Test func parsesDockerSizes() {
+        #expect(DockerInspector.parseSize("1.5GB") == 1_500_000_000)
+        #expect(DockerInspector.parseSize("512MB") == 512_000_000)
+        #expect(DockerInspector.parseSize("3.4kB") == 3_400)
+        #expect(DockerInspector.parseSize("0B") == 0)
+        let df = """
+        {"Active":"3","Reclaimable":"8.1GB (65%)","Size":"12.3GB","TotalCount":"20","Type":"Images"}
+        {"Active":"1","Reclaimable":"0B (0%)","Size":"2MB","TotalCount":"4","Type":"Containers"}
+        {"Active":"0","Reclaimable":"4.2GB","Size":"4.2GB","TotalCount":"80","Type":"Build Cache"}
+        """
+        let u = DockerInspector.parseSystemDF(df)
+        #expect(u.imagesReclaimable == 8_100_000_000)
+        #expect(u.buildCacheReclaimable == 4_200_000_000)
+    }
+
+    @Test func dockerSplitCreatesPricedItems() throws {
+        let root = FileNode(id: 1, name: "/home", isDirectory: true, parent: nil)
+        let docker = FileNode(id: 2, name: "com.docker.docker", isDirectory: true, parent: root)
+        root.children = [docker]
+        docker.classification = Classification(kind: .docker, cost: .rebuild, explanation: "", action: .none, isContainer: true)
+        DockerInspector.enrich(root, usage: .init(buildCacheReclaimable: 4_000, imagesReclaimable: 10_000, danglingImages: 3_000,
+                                                  stoppedContainers: 500, stoppedContainerCount: 2))
+        let costs = Dictionary(docker.children.map { ($0.name, $0.classification!.cost) }, uniquingKeysWith: { a, _ in a })
+        #expect(costs["#build-cache"] == .free)
+        #expect(costs["#dangling-images"] == .free)
+        #expect(costs["#unused-images"] == .redownload)
+        #expect(costs["#stopped-containers"] == .loss)
+        #expect(docker.children.first { $0.name == "#unused-images" }?.size == 7_000)
+        #expect(!docker.children.contains { $0.classification?.action.summary.contains("volume") ?? false })
+    }
+
+    @Test func indexRoundTripAndCompare() throws {
+        let f = try Fixture(); defer { f.remove() }
+        try f.file("data/a/big.bin", bytes: 3_000_000)
+        try f.file("data/b/other.bin", bytes: 1_500_000)
+        let index = try ScanIndex(url: f.root.appendingPathComponent("index.sqlite"))
+        let first = try Scanner().scan(root: f.root.appendingPathComponent("data").path)
+        try index.save(first)
+        try f.file("data/b/more.bin", bytes: 4_000_000)
+        let second = try Scanner().scan(root: f.root.appendingPathComponent("data").path)
+        try index.save(second)
+        let scans = index.scans()
+        #expect(scans.count == 2)
+        let loaded = try #require(index.load(scans[0]))
+        #expect(loaded.root.size == second.root.size)
+        #expect(loaded.root.children.map(\.name).contains("b"))
+        let changes = index.compare(from: scans[1], to: scans[0])
+        #expect(changes.first?.path.hasSuffix("/b") == true)
+        #expect((changes.first?.delta ?? 0) >= 4_000_000)
+    }
+
+    @Test func statsPayloadCarriesNoPaths() throws {
+        let item = ReviewItem(path: "/Users/someone/secret-project/node_modules", size: 5_000_000_000, reclaimable: 5_000_000_000,
+                              classification: Classification(kind: .buildOutput, cost: .rebuild, owner: "secret-project", explanation: "",
+                                                             action: .delete, ruleID: "node-modules"),
+                              effectiveCost: .rebuild, checks: [], lastModified: nil)
+        let rec = CleanupRecord(date: Date(), path: item.path, action: "Delete", bytesBefore: 5_000_000_000, bytesFreed: 5_000_000_000,
+                                cost: "Rebuild", checks: [], succeeded: true, message: nil, dryRun: false)
+        let events = Stats.cleanEvents([rec], reviews: [item])
+        let json = String(decoding: try JSONEncoder().encode(Stats.payload(events, appVersion: "0.1.0")), as: UTF8.self)
+        #expect(!json.contains("secret"))
+        #expect(!json.contains("/Users"))
+        #expect(json.contains("node-modules"))
+        #expect(events.first?.freed == "1-10GB")
     }
 }

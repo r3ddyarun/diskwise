@@ -1,5 +1,6 @@
+#if canImport(FoundationModels)
 import FoundationModels
-import MacDiskCore
+import DiskwiseCore
 import Observation
 import SwiftUI
 
@@ -36,6 +37,7 @@ struct IndexSnapshot: Sendable {
     }
 }
 
+@available(macOS 26.0, *)
 struct SearchIndexTool: Tool {
     let name = "searchIndex"
     let description = "Search scanned cleanup candidates. Returns up to 20 matches, largest first, with size, kind, cost label, owner and days since last change, plus totals."
@@ -70,6 +72,7 @@ struct SearchIndexTool: Tool {
     }
 }
 
+@available(macOS 26.0, *)
 struct DescribeItemTool: Tool {
     let name = "describeItem"
     let description = "Explain one scanned item: what it is, its cost label, how to restore it. Use a path from searchIndex."
@@ -90,6 +93,7 @@ struct DescribeItemTool: Tool {
     }
 }
 
+@available(macOS 26.0, *)
 struct ProposeSelectionTool: Tool {
     let name = "proposeSelection"
     let description = "Tick items in the app and open the review sheet so the user can confirm. Never deletes anything."
@@ -111,6 +115,7 @@ struct ProposeSelectionTool: Tool {
     }
 }
 
+@available(macOS 26.0, *)
 @Observable
 @MainActor
 final class Assistant {
@@ -177,6 +182,7 @@ final class Assistant {
     }
 }
 
+@available(macOS 26.0, *)
 struct AssistantView: View {
     @Environment(AppModel.self) private var model
     @State private var assistant = Assistant()
@@ -244,3 +250,4 @@ struct AssistantView: View {
         Task { await assistant.send(t, model: model) }
     }
 }
+#endif

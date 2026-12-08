@@ -1,4 +1,4 @@
-import MacDiskCore
+import DiskwiseCore
 import SwiftUI
 
 /// Squarified treemap (Bruls, Huizing, van Wijk) of the current folder, two levels deep.

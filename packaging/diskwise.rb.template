@@ -1,0 +1,28 @@
+# Homebrew cask for a tap repo (github.com/r3ddyarun/homebrew-diskwise → `brew install --cask r3ddyarun/diskwise/diskwise`).
+# scripts/release.sh fills VERSION and SHA256 and writes dist/diskwise.rb.
+cask "diskwise" do
+  version "__VERSION__"
+  sha256 "__SHA256__"
+
+  url "https://github.com/r3ddyarun/diskwise/releases/download/v#{version}/Diskwise-#{version}.dmg"
+  name "Diskwise"
+  desc "See what fills your disk and what deleting it costs"
+  homepage "https://github.com/r3ddyarun/diskwise"
+
+  livecheck do
+    url :url
+    strategy :github_latest
+  end
+
+  auto_updates true
+  depends_on macos: ">= :sonoma"
+  depends_on arch: :arm64
+
+  app "Diskwise.app"
+
+  zap trash: [
+    "~/Library/Application Support/Diskwise",
+    "~/Library/Preferences/app.diskwise.Diskwise.plist",
+    "~/Library/Caches/app.diskwise.Diskwise",
+  ]
+end

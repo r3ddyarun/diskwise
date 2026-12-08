@@ -1,5 +1,5 @@
 import AppKit
-import MacDiskCore
+import DiskwiseCore
 import SwiftUI
 
 /// Lists every selected item with its safety checks. Only a confirmed review sheet deletes anything.
@@ -188,6 +188,7 @@ struct ReviewSheet: View {
             records = out
             if !dry {
                 model.applyCleanup(removedPaths: Set(out.filter(\.succeeded).map(\.path)))
+                await Stats.send(Stats.cleanEvents(out, reviews: items), appVersion: AppInfo.version, endpoint: AppInfo.statsURL)
             }
             phase = .finished
         }

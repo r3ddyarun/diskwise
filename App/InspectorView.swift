@@ -1,4 +1,4 @@
-import MacDiskCore
+import DiskwiseCore
 import SwiftUI
 
 struct InspectorView: View {
@@ -7,15 +7,21 @@ struct InspectorView: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            Picker("", selection: $tab) {
-                Text("Info").tag(0)
-                Text("Ask").tag(1)
+            if AssistantSupport.isAvailable {
+                Picker("", selection: $tab) {
+                    Text("Info").tag(0)
+                    Text("Ask").tag(1)
+                }
+                .pickerStyle(.segmented)
+                .labelsHidden()
+                .padding(8)
+                Divider()
             }
-            .pickerStyle(.segmented)
-            .labelsHidden()
-            .padding(8)
-            Divider()
-            if tab == 0 { ItemInfoView() } else { AssistantView() }
+            if tab == 0 || !AssistantSupport.isAvailable {
+                ItemInfoView()
+            } else if #available(macOS 26.0, *) {
+                AssistantView()
+            }
         }
     }
 }
@@ -32,7 +38,7 @@ struct ItemInfoView: View {
                         Image(systemName: n.isDirectory ? "folder.fill" : "doc.fill").foregroundStyle(n.tint)
                         Text(n.displayName).font(.title3.bold()).lineLimit(2)
                     }
-                    Text((n.path as NSString).abbreviatingWithTildeInPath)
+                    Text(n.isVirtual ? "Inside " + ((n.parent?.path ?? "") as NSString).abbreviatingWithTildeInPath : (n.path as NSString).abbreviatingWithTildeInPath)
                         .font(.caption).foregroundStyle(.secondary).textSelection(.enabled)
 
                     Grid(alignment: .leading, horizontalSpacing: 12, verticalSpacing: 6) {
@@ -64,12 +70,14 @@ struct ItemInfoView: View {
                             Text(c.action.summary).font(.system(.callout, design: .monospaced))
                         }
                     } else {
-                        Text("Untagged. MacDisk doesn't guess; ask the assistant or look inside.")
+                        Text("Untagged. Diskwise doesn't guess; ask the assistant or look inside.")
                             .foregroundStyle(.secondary)
                     }
 
                     HStack {
-                        Button("Reveal in Finder") { model.reveal(n) }
+                        Button("Reveal in Finder") { model.reveal(n) }.disabled(n.isVirtual)
+                        Button("Never Show") { model.neverShow(n) }.disabled(n.isVirtual)
+                            .help("Add to Exclusions in Settings; skipped on the next scan")
                         if n.isDirectory && !n.children.isEmpty { Button("Open") { model.drill(into: n) } }
                     }
                     if c?.kind != .protected && c?.action != CleanAction.none {
@@ -91,5 +99,15 @@ struct ItemInfoView: View {
             Text(k).foregroundStyle(.secondary)
             Text(v).textSelection(.enabled)
         }
+    }
+}
+
+/// The assistant needs macOS 26 with Apple Intelligence; elsewhere the Ask tab is hidden.
+@MainActor enum AssistantSupport {
+    static var isAvailable: Bool {
+        #if canImport(FoundationModels)
+        if #available(macOS 26.0, *) { return Assistant.isAvailable }
+        #endif
+        return false
     }
 }

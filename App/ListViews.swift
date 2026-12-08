@@ -1,4 +1,4 @@
-import MacDiskCore
+import DiskwiseCore
 import SwiftUI
 
 /// Small coloured cost badge used in every view.
@@ -61,8 +61,8 @@ struct RankedListView: View {
             TableColumn("") { n in CheckToggle(node: n) }.width(22)
             TableColumn("Name", value: \.name) { n in
                 VStack(alignment: .leading, spacing: 1) {
-                    Text(n.classification?.owner.map { "\($0) / \(n.name)" } ?? n.name)
-                    Text((n.path as NSString).abbreviatingWithTildeInPath).font(.caption).foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle)
+                    Text(n.isVirtual ? "Docker / \(n.displayName)" : (n.classification?.owner.map { "\($0) / \(n.name)" } ?? n.name))
+                    Text(((n.isVirtual ? n.parent?.path ?? "" : n.path) as NSString).abbreviatingWithTildeInPath).font(.caption).foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle)
                 }
             }
             TableColumn("Size", value: \.size) { n in Text(n.size.byteString).monospacedDigit() }.width(80)
@@ -79,7 +79,9 @@ struct RankedListView: View {
             Button("Untick") { model.selection.subtract(ids) }
             Divider()
             if let id = ids.first, let n = model.node(id) {
-                Button("Reveal in Finder") { model.reveal(n) }
+                Button("Reveal in Finder") { model.reveal(n) }.disabled(n.isVirtual)
+                Divider()
+                Button("Never Show This") { model.neverShow(n) }.disabled(n.isVirtual)
             }
         } primaryAction: { ids in
             if let id = ids.first, let n = model.node(id) { model.reveal(n) }
@@ -161,6 +163,10 @@ struct FolderTreeView: View {
         .contextMenu(forSelectionType: FileNode.ID.self) { ids in
             Button("Tick") { model.selection.formUnion(ids) }
             Button("Untick") { model.selection.subtract(ids) }
+            if let id = ids.first, let n = model.node(id) {
+                Divider()
+                Button("Never Show This") { model.neverShow(n) }.disabled(n.isVirtual)
+            }
         } primaryAction: { ids in
             if let id = ids.first, let n = model.node(id) { model.drill(into: n) }
         }
